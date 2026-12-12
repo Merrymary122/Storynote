@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>つむぎ帳 - 小説執筆・ストックノート</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: 明朝体 (Noto Serif JP) & ゴシック体 (Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600&family=Noto+Serif+JP:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            kinari: {
+              bg: '#FBF9F5',
+              surface: '#F4EFE6',
+              border: '#E6DEC8',
+              text: '#2C2A27',
+              muted: '#7A746B',
+              accent: '#8C6D46',
+              accentHover: '#735837',
+            },
+            yorugami: {
+              bg: '#1C1B19',
+              surface: '#252320',
+              border: '#36332E',
+              text: '#E6E1D6',
+              muted: '#968F84',
+              accent: '#C4A47C',
+              accentHover: '#D6B892',
+            }
+          },
+          fontFamily: {
+            serif: ['"Noto Serif JP"', '"Hiragino Mincho ProN"', '"Yu Mincho"', 'serif'],
+            sans: ['"Noto Sans JP"', '"Hiragino Kaku Gothic ProN"', '"Yu Gothic"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* カスタムスクロールバー＆縦書き制御 */
+    :root {
+      --bg-color: #FBF9F5;
+      --surface-color: #F4EFE6;
+      --border-color: #E6DEC8;
+      --text-color: #2C2A27;
+      --muted-color: #7A746B;
+      --accent-color: #8C6D46;
+    }
+
+    html.dark {
+      --bg-color: #1C1B19;
+      --surface-color: #252320;
+      --border-color: #36332E;
+      --text-color: #E6E1D6;
+      --muted-color: #968F84;
+      --accent-color: #C4A47C;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 縦書きレイアウト */
+    .vertical-writing {
+      writing-mode: vertical-rl;
+      -webkit-writing-mode: vertical-rl;
+      text-orientation: upright;
+      line-height: 2.1;
+      letter-spacing: 0.08em;
+      overflow-x: auto;
+      overflow-y: hidden;
+      height: calc(100vh - 210px);
+      min-height: 360px;
+      width: 100%;
+      padding: 1.5rem 1.25rem;
+    }
+
+    /* 横書きプレビューレイアウト */
+    .horizontal-writing {
+      writing-mode: horizontal-tb;
+      line-height: 2.0;
+      letter-spacing: 0.04em;
+    }
+
+    /* ルビのスタイル調整 */
+    ruby {
+      ruby-align: center;
+    }
+    rt {
+      font-size: 0.52em;
+      opacity: 0.88;
+      user-select: none;
+    }
+
+    /* スクロールバーの控えめな装飾 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(138, 130, 115, 0.25);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(138, 130, 115, 0.45);
+    }
+
+    /* テキストエリアのフォーカス枠消し */
+    textarea:focus, input:focus {
+      outline: none;
+    }
+
+    /* トーストアニメーション */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: fadeSlideUp 0.25s ease forwards;
+    }
+  </style>
+</head>
+<body class="font-serif antialiased selection:bg-[#8C6D46]/20 dark:selection:bg-[#C4A47C]/25">
+
+  <!-- アプリ全体のルートコンテナ -->
+  <div id="app" class="min-h-screen flex flex-col max-w-4xl mx-auto relative">
+    <!-- JSによって動的にレンダリングされます -->
+  </div>
+
+  <!-- モーダル（作品追加・バックアップ・確認ダイアログ用） -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 transition-opacity">
+    <div id="modal-content" class="bg-kinari-bg dark:bg-yorugami-bg border border-kinari-border dark:border-yorugami-border rounded-2xl w-full max-w-md p-6 shadow-xl text-kinari-text dark:text-yorugami-text">
+      <!-- モーダル中身 -->
+    </div>
+  </div>
+
+  <!-- 通知トースト -->
+  <div id="toast-container" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2 items-center"></div>
+
+  <!-- 隠しファイルインプット（JSON復元用） -->
+  <input type="file" id="import-file-input" accept=".json" class="hidden" />
+
+  <script>
+    /**
+     * つむぎ帳 - 小説執筆・ストックWebアプリ
+     * 状態管理、ルビ変換、文字数カウント、LocalStorage永続化を一元管理
+     */
+
+    const STORAGE_KEY = 'tsumugi_novel_app_v1';
+
+    // ステータス定義
+    const STATUS_CONFIG = {
+      idea: {
+        label: 'アイデア',
+        dot: 'bg-amber-500/80',
+        badgeLight: 'bg-amber-100/80 text-amber-900 border-amber-200',
+        badgeDark: 'dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800/60'
+      },
+      writing: {
+        label: '執筆中',
+        dot: 'bg-sky-500/80',
+        badgeLight: 'bg-sky-100/80 text-sky-900 border-sky-200',
+        badgeDark: 'dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800/60'
+      },
+      completed: {
+        label: '完成',
+        dot: 'bg-emerald-500/80',
+        badgeLight: 'bg-emerald-100/80 text-emerald-900 border-emerald-200',
+        badgeDark: 'dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800/60'
+      }
+    };
+
+    // 初期サンプルデータ
+    function createInitialData() {
+      const now = Date.now();
+      return {
+        settings: {
+          theme: 'light', // 'light' (生成り) | 'dark' (夜紙)
+          font: 'serif',  // 'serif' (明朝) | 'sans' (ゴシック)
+          countIncludeSpaces: false, // false: 空白改行を含まない | true: 含む
+        },
+        stories: [
+          {
+            id: 'story-sample-1',
+            title: '星屑の郵便局（サンプル作品）',
+            description: '眠れない夜にだけ開く小さな郵便局と、言葉を紡ぐ見習い局員の物語。',
+            updatedAt: now,
+            episodes: [
+              {
+                id: 'ep-sample-1',
+                title: '第一話　夜紙に落ちるインクの雫',
+                status: 'completed',
+                tags: ['本編', '第1章', 'ファンタジー'],
+                updatedAt: now,
+                content: `　午前二時を過ぎたころ、路地裏の｜街灯《がいとう》がふっと息を吐くように瞬いた。
+
+　少年は｜万年筆《まんねんひつ》のペン先をそっと生成り色の便箋に落とす。紙の繊維がインクを吸い込み、静かな夜に小さな染みを作った。
+
+「今夜も、誰かの眠れない夜が届くのかな」
+
+　棚の奥では、まだ名前のない物語たちが｜出番《でばん》を待っている。ここは『星屑郵便局』。言葉になりきらなかった想いを預かり、いつか誰かの元へ届ける場所だ。`
+              },
+              {
+                id: 'ep-sample-2',
+                title: '第二話　雨宿りの図書館',
+                status: 'writing',
+                tags: ['本編', '第2章'],
+                updatedAt: now - 3600000,
+                content: `　五月の雨は、古い｜硝子《がらす》窓を優しく叩く。
+
+　少女が抱えていた革表紙のノートには、まだ白紙のページが多く残されていた。縦に並ぶ文字の列を追いかけるたび、時計の針の音が遠のいていく。
+
+（続きをここに執筆中……）`
+              },
+              {
+                id: 'ep-sample-3',
+                title: '設定メモ・使い方のヒント',
+                status: 'idea',
+                tags: ['設定メモ', '使い方'],
+                updatedAt: now - 7200000,
+                content: `【つむぎ帳の便利な使い方】
+
+1. 縦書き・読書プレビュー
+右上の「縦書き読書」または「プレビュー」を押すと、小説本のような縦書きレイアウトや、ルビが振られた状態で読み返せます。
+
+2. ルビ（ふりがな）の振り方
+｜漢字《かんじ》 のように書くと、プレビュー時にルビとして表示されます。上の「ルビ」ボタンからワンタップで枠を挿入できます。
+
+3. 文字数カウントの切り替え
+画面下の文字数表示をタップすると、「空白・改行を含まない」と「含む」をいつでも切り替えられます。
+
+4. バックアップ
+大切な原稿を守るため、トップ画面の「バックアップ」からいつでもJSONやテキスト形式で保存できます。`
+              }
+            ]
+          }
+        ]
+      };
+    }
+
+    // アプリケーション状態
+    let state = {
+      data: null,
+      view: 'stories', // 'stories' | 'episodes' | 'editor'
+      activeStoryId: null,
+      activeEpisodeId: null,
+      filterStatus: 'all', // 'all' | 'idea' | 'writing' | 'completed'
+      filterTag: null,
+      editorMode: 'write', // 'write' (横書き編集) | 'preview_v' (縦書き読書) | 'preview_h' (横書きプレビュー)
+      newTagInput: ''
+    };
+
+    // データの読み込み
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state.data = JSON.parse(raw);
+          // 必須フィールドの補完
+          if (!state.data.settings) state.data.settings = { theme: 'light', font: 'serif', countIncludeSpaces: false };
+          if (!state.data.stories) state.data.stories = [];
+        } else {
+          state.data = createInitialData();
+          saveData();
+        }
+      } catch (e) {
+        console.error('データの読み込みに失敗しました:', e);
+        state.data = createInitialData();
+      }
+      applyThemeAndFont();
+    }
+
+    // データの保存
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+      } catch (e) {
+        console.error('保存エラー:', e);
+        showToast('ブラウザの保存容量がいっぱいです。バックアップをおすすめします。');
+      }
+    }
+
+    // テーマ（生成り / ダーク）とフォント（明朝 / ゴシック）の適用
+    function applyThemeAndFont() {
+      const html = document.documentElement;
+      const body = document.body;
+
+      if (state.data.settings.theme === 'dark') {
+        html.classList.add('dark');
+      } else {
+        html.classList.remove('dark');
+      }
+
+      if (state.data.settings.font === 'sans') {
+        body.classList.remove('font-serif');
+        body.classList.add('font-sans');
+      } else {
+        body.classList.remove('font-sans');
+        body.classList.add('font-serif');
+      }
+    }
+
+    // トースト通知表示
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-enter px-4 py-2 rounded-full text-xs font-sans shadow-md bg-kinari-text text-kinari-bg dark:bg-yorugami-text dark:text-yorugami-bg border border-kinari-border/30';
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => el.remove(), 300);
+      }, 2400);
+    }
+
+    // 文字数カウント計算
+    function countChars(text, includeSpaces) {
+      if (!text) return 0;
+      if (includeSpaces) {
+        return text.length;
+      } else {
+        // 空白（半角・全角スペース、タブ）と改行を除外
+        return text.replace(/[\s\u3000\r\n]/g, '').length;
+      }
+    }
+
+    // ルビ記法をHTMLの<ruby>タグに変換（XSS対策のためエスケープ後に変換）
+    function formatRubyText(rawText) {
+      if (!rawText) return '';
+      // HTMLエスケープ
+      let escaped = rawText
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+
+      // 1. パイプ付き記法: ｜親文字《ルビ》 または |親文字《ルビ》
+      escaped = escaped.replace(/[｜|]([^｜|《》\n]+?)《([^《》\n]+?)》/g, '<ruby>$1<rt>$2</rt></ruby>');
+
+      // 2. パイプなし漢字連続記法: 漢字《ルビ》
+      escaped = escaped.replace(/([一-龠々〆ヵヶ]+)《([^《》\n]+?)》/g, '<ruby>$1<rt>$2</rt></ruby>');
+
+      // 改行を<br>に
+      return escaped.replace(/\n/g, '<br>');
+    }
+
+    // 日付フォーマット
+    function formatDate(timestamp) {
+      const d = new Date(timestamp);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const h = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${y}/${m}/${day} ${h}:${min}`;
+    }
+
+    // 現在選択中の作品・エピソード取得
+    function getActiveStory() {
+      return state.data.stories.find(s => s.id === state.activeStoryId) || null;
+    }
+
+    function getActiveEpisode() {
+      const story = getActiveStory();
+      if (!story) return null;
+      return story.episodes.find(e => e.id === state.activeEpisodeId) || null;
+    }
+
+    // テーマ切り替えアクション
+    function toggleTheme() {
+      state.data.settings.theme = state.data.settings.theme === 'light' ? 'dark' : 'light';
+      saveData();
+      applyThemeAndFont();
+      render();
+    }
+
+    // フォント切り替えアクション
+    function toggleFont() {
+      state.data.settings.font = state.data.settings.font === 'serif' ? 'sans' : 'serif';
+      saveData();
+      applyThemeAndFont();
+      render();
+      showToast(state.data.settings.font === 'serif' ? '明朝体に切り替えました' : 'ゴシック体に切り替えました');
+    }
+
+    // 文字数カウント基準の切り替え
+    function toggleCountMode() {
+      state.data.settings.countIncludeSpaces = !state.data.settings.countIncludeSpaces;
+      saveData();
+      render();
+    }
+
+    // ==========================================
+    // モーダル制御
+    // ==========================================
+    function openModal(htmlContent) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const content = document.getElementById('modal-content');
+      content.innerHTML = htmlContent;
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById('modal-backdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    // 背景クリックでモーダルを閉じる
+    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-backdrop') closeModal();
+    });
+
+    // ==========================================
+    // 作品（ストーリー）操作
+    // ==========================================
+    function showStoryModal(storyId = null) {
+      const isEdit = Boolean(storyId);
+      const story = isEdit ? state.data.stories.find(s => s.id === storyId) : { title: '', description: '' };
+
+      openModal(`
+        <h3 class="text-lg font-medium mb-4">${isEdit ? '作品情報の編集' : '新しい作品をつくる'}</h3>
+        <div class="space-y-4 font-sans">
+          <div>
+            <label class="block text-xs text-kinari-muted dark:text-yorugami-muted mb-1.5">作品タイトル <span class="text-red-500">*</span></label>
+            <input type="text" id="modal-story-title" value="${escapeAttr(story.title)}" placeholder="例：夜明けの図書館" 
+              class="w-full px-3.5 py-2.5 rounded-xl bg-kinari-surface dark:bg-yorugami-surface border border-kinari-border dark:border-yorugami-border text-sm focus:border-kinari-accent dark:focus:border-yorugami-accent" />
+          </div>
+          <div>
+            <label class="block text-xs text-kinari-muted dark:text-yorugami-muted mb-1.5">あらすじ・作品メモ（任意）</label>
+            <textarea id="modal-story-desc" rows="3" placeholder="作品のテーマや設定メモなど..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-kinari-surface dark:bg-yorugami-surface border border-kinari-border dark:border-yorugami-border text-sm focus:border-kinari-accent dark:focus:border-yorugami-accent resize-none">${escapeHtml(story.description)}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs text-kinari-muted dark:text-yorugami-muted hover:bg-kinari-surface dark:hover:bg-yorugami-surface">キャンセル</button>
+            <button onclick="saveStory('${storyId || ''}')" class="px-5 py-2 rounded-xl text-xs font-medium bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg hover:opacity-90">
+              ${isEdit ? '保存する' : '作成する'}
+            </button>
+          </div>
+        </div>
+      `);
+      setTimeout(() => document.getElementById('modal-story-title')?.focus(), 50);
+    }
+
+    function saveStory(storyId) {
+      const titleInput = document.getElementById('modal-story-title');
+      const descInput = document.getElementById('modal-story-desc');
+      const title = titleInput.value.trim();
+      const description = descInput.value.trim();
+
+      if (!title) {
+        showToast('作品タイトルを入力してください');
+        titleInput.focus();
+        return;
+      }
+
+      if (storyId) {
+        const story = state.data.stories.find(s => s.id === storyId);
+        if (story) {
+          story.title = title;
+          story.description = description;
+          story.updatedAt = Date.now();
+        }
+        showToast('作品情報を更新しました');
+      } else {
+        const newStory = {
+          id: 'story-' + Date.now(),
+          title,
+          description,
+          updatedAt: Date.now(),
+          episodes: []
+        };
+        state.data.stories.unshift(newStory);
+        state.activeStoryId = newStory.id;
+        state.view = 'episodes';
+        showToast('新しい作品を作成しました');
+      }
+
+      saveData();
+      closeModal();
+      render();
+    }
+
+    function confirmDeleteStory(storyId, event) {
+      event.stopPropagation();
+      const story = state.data.stories.find(s => s.id === storyId);
+      if (!story) return;
+
+      openModal(`
+        <h3 class="text-base font-medium mb-2">作品を削除しますか？</h3>
+        <p class="text-xs font-sans text-kinari-muted dark:text-yorugami-muted leading-relaxed mb-5">
+          「<span class="font-medium text-kinari-text dark:text-yorugami-text">${escapeHtml(story.title)}</span>」と、その中のすべてのエピソード（${story.episodes.length}件）が完全に削除されます。
+        </p>
+        <div class="flex justify-end gap-2 font-sans">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs text-kinari-muted dark:text-yorugami-muted hover:bg-kinari-surface dark:hover:bg-yorugami-surface">やめる</button>
+          <button onclick="deleteStory('${storyId}')" class="px-4 py-2 rounded-xl text-xs font-medium bg-red-600 text-white hover:bg-red-700">削除する</button>
+        </div>
+      `);
+    }
+
+    function deleteStory(storyId) {
+      state.data.stories = state.data.stories.filter(s => s.id !== storyId);
+      if (state.activeStoryId === storyId) {
+        state.activeStoryId = null;
+        state.view = 'stories';
+      }
+      saveData();
+      closeModal();
+      render();
+      showToast('作品を削除しました');
+    }
+
+    // ==========================================
+    // エピソード操作
+    // ==========================================
+    function createNewEpisode() {
+      const story = getActiveStory();
+      if (!story) return;
+
+      const num = story.episodes.length + 1;
+      const newEp = {
+        id: 'ep-' + Date.now(),
+        title: `無題のエピソード ${num}`,
+        status: 'writing',
+        tags: [],
+        updatedAt: Date.now(),
+        content: ''
+      };
+      story.episodes.unshift(newEp);
+      story.updatedAt = Date.now();
+      saveData();
+
+      state.activeEpisodeId = newEp.id;
+      state.editorMode = 'write';
+      state.view = 'editor';
+      render();
+    }
+
+    function openEpisode(epId) {
+      state.activeEpisodeId = epId;
+      state.editorMode = 'write';
+      state.view = 'editor';
+      render();
+    }
+
+    function confirmDeleteEpisode(epId, event) {
+      if (event) event.stopPropagation();
+      const story = getActiveStory();
+      const ep = story?.episodes.find(e => e.id === epId);
+      if (!ep) return;
+
+      openModal(`
+        <h3 class="text-base font-medium mb-2">このエピソードを削除しますか？</h3>
+        <p class="text-xs font-sans text-kinari-muted dark:text-yorugami-muted leading-relaxed mb-5">
+          「<span class="font-medium text-kinari-text dark:text-yorugami-text">${escapeHtml(ep.title || '無題')}</span>」を削除します。この操作は取り消せません。
+        </p>
+        <div class="flex justify-end gap-2 font-sans">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs text-kinari-muted dark:text-yorugami-muted hover:bg-kinari-surface dark:hover:bg-yorugami-surface">やめる</button>
+          <button onclick="deleteEpisode('${epId}')" class="px-4 py-2 rounded-xl text-xs font-medium bg-red-600 text-white hover:bg-red-700">削除する</button>
+        </div>
+      `);
+    }
+
+    function deleteEpisode(epId) {
+      const story = getActiveStory();
+      if (!story) return;
+      story.episodes = story.episodes.filter(e => e.id !== epId);
+      story.updatedAt = Date.now();
+      if (state.activeEpisodeId === epId) {
+        state.activeEpisodeId = null;
+        state.view = 'episodes';
+      }
+      saveData();
+      closeModal();
+      render();
+      showToast('エピソードを削除しました');
+    }
+
+    // エピソードの並び替え（上下移動）
+    function moveEpisode(epId, direction, event) {
+      event.stopPropagation();
+      const story = getActiveStory();
+      if (!story) return;
+      const idx = story.episodes.findIndex(e => e.id === epId);
+      if (idx === -1) return;
+
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= story.episodes.length) return;
+
+      const temp = story.episodes[idx];
+      story.episodes[idx] = story.episodes[targetIdx];
+      story.episodes[targetIdx] = temp;
+
+      saveData();
+      render();
+    }
+
+    // ==========================================
+    // エディタ内の編集・ルビ挿入・タグ操作
+    // ==========================================
+    function handleEpisodeTitleChange(val) {
+      const ep = getActiveEpisode();
+      const story = getActiveStory();
+      if (!ep || !story) return;
+      ep.title = val;
+      ep.updatedAt = Date.now();
+      story.updatedAt = Date.now();
+      saveData();
+    }
+
+    function handleEpisodeContentChange(val) {
+      const ep = getActiveEpisode();
+      const story = getActiveStory();
+      if (!ep || !story) return;
+      ep.content = val;
+      ep.updatedAt = Date.now();
+      story.updatedAt = Date.now();
+      saveData();
+      updateFooterCharCount();
+    }
+
+    function setEpisodeStatus(status) {
+      const ep = getActiveEpisode();
+      if (!ep) return;
+      ep.status = status;
+      ep.updatedAt = Date.now();
+      saveData();
+      render();
+    }
+
+    function addTagToEpisode() {
+      const input = document.getElementById('tag-input');
+      if (!input) return;
+      let rawTag = input.value.trim().replace(/^#+/, ''); // 先頭の#は自動で正規化
+      if (!rawTag) return;
+
+      const ep = getActiveEpisode();
+      if (!ep) return;
+
+      if (!ep.tags.includes(rawTag)) {
+        ep.tags.push(rawTag);
+        ep.updatedAt = Date.now();
+        saveData();
+      }
+      input.value = '';
+      render();
+    }
+
+    function removeTagFromEpisode(tag) {
+      const ep = getActiveEpisode();
+      if (!ep) return;
+      ep.tags = ep.tags.filter(t => t !== tag);
+      ep.updatedAt = Date.now();
+      saveData();
+      render();
+    }
+
+    // カーソル位置または選択範囲にルビ枠を挿入
+    function insertRubySyntax() {
+      const textarea = document.getElementById('editor-textarea');
+      if (!textarea) {
+        showToast('編集モードのときにルビを挿入できます');
+        return;
+      }
+
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const text = textarea.value;
+      const selected = text.substring(start, end);
+
+      let insertStr = '';
+      let cursorOffset = 0;
+
+      if (selected) {
+        // テキスト選択中なら ｜選択文字《》 にする
+        insertStr = `｜${selected}《》`;
+        cursorOffset = start + insertStr.length - 1; // 《》の中にカーソル
+      } else {
+        // 未選択なら ｜《》 を挿入し、｜と《の間にカーソル
+        insertStr = '｜《》';
+        cursorOffset = start + 1;
+      }
+
+      textarea.value = text.substring(0, start) + insertStr + text.substring(end);
+      textarea.focus();
+      textarea.setSelectionRange(cursorOffset, cursorOffset);
+
+      handleEpisodeContentChange(textarea.value);
+    }
+
+    // 字下げ（全角スペース）挿入補助
+    function insertIndent() {
+      const textarea = document.getElementById('editor-textarea');
+      if (!textarea) return;
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const text = textarea.value;
+      textarea.value = text.substring(0, start) + '　' + text.substring(end);
+      textarea.focus();
+      textarea.setSelectionRange(start + 1, start + 1);
+      handleEpisodeContentChange(textarea.value);
+    }
+
+    // フッターの文字数表示のみを軽量更新（入力中の再レンダリング防止）
+    function updateFooterCharCount() {
+      const el = document.getElementById('footer-char-count');
+      if (!el) return;
+      const ep = getActiveEpisode();
+      if (!ep) return;
+      const include = state.data.settings.countIncludeSpaces;
+      const count = countChars(ep.content, include);
+      el.textContent = `${count.toLocaleString()} 文字（${include ? '空白・改行含む' : '空白・改行除く'}）`;
+    }
+
+    // ==========================================
+    // バックアップ（エクスポート・インポート）
+    // ==========================================
+    function showBackupModal() {
+      const activeStory = getActiveStory();
+      openModal(`
+        <h3 class="text-lg font-medium mb-2">データの保存と復元</h3>
+        <p class="text-xs font-sans text-kinari-muted dark:text-yorugami-muted leading-relaxed mb-4">
+          執筆したデータはブラウザ内に自動保存されますが、機種変更や履歴削除に備えて定期的なファイル保存をおすすめします。
+        </p>
+
+        <div class="space-y-3 font-sans">
+          <div class="p-3.5 rounded-xl bg-kinari-surface dark:bg-yorugami-surface border border-kinari-border dark:border-yorugami-border">
+            <div class="text-xs font-medium mb-1">全作品のバックアップ保存（JSON形式）</div>
+            <p class="text-[11px] text-kinari-muted dark:text-yorugami-muted mb-2.5">すべての作品・タグ・ステータスを丸ごと保存します。復元にも使えます。</p>
+            <button onclick="exportAllJson()" class="w-full py-2 rounded-lg text-xs font-medium bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg hover:opacity-90">
+              全データをダウンロード (.json)
+            </button>
+          </div>
+
+          ${activeStory ? `
+          <div class="p-3.5 rounded-xl bg-kinari-surface dark:bg-yorugami-surface border border-kinari-border dark:border-yorugami-border">
+            <div class="text-xs font-medium mb-1">「${escapeHtml(activeStory.title)}」をテキスト出力</div>
+            <p class="text-[11px] text-kinari-muted dark:text-yorugami-muted mb-2.5">この作品の全エピソードを1つのテキストファイルにまとめます。</p>
+            <button onclick="exportStoryTxt('${activeStory.id}')" class="w-full py-2 rounded-lg text-xs font-medium border border-kinari-accent text-kinari-accent dark:border-yorugami-accent dark:text-yorugami-accent hover:bg-kinari-accent/10">
+              テキストファイルで保存 (.txt)
+            </button>
+          </div>
+          ` : ''}
+
+          <div class="p-3.5 rounded-xl bg-kinari-surface dark:bg-yorugami-surface border border-kinari-border dark:border-yorugami-border">
+            <div class="text-xs font-medium mb-1">バックアップから復元</div>
+            <p class="text-[11px] text-kinari-muted dark:text-yorugami-muted mb-2.5">保存しておいた .json ファイルを選択してデータを読み込みます。</p>
+            <button onclick="triggerImportJson()" class="w-full py-2 rounded-lg text-xs font-medium border border-kinari-border dark:border-yorugami-border hover:bg-black/5 dark:hover:bg-white/5">
+              ファイルを選択して復元
+            </button>
+          </div>
+        </div>
+
+        <div class="flex justify-end mt-5 font-sans">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs text-kinari-muted dark:text-yorugami-muted hover:bg-kinari-surface dark:hover:bg-yorugami-surface">閉じる</button>
+        </div>
+      `);
+    }
+
+    function exportAllJson() {
+      const jsonStr = JSON.stringify(state.data, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `tsumugi_backup_${dateStr}.json`);
+      showToast('バックアップファイルを保存しました');
+    }
+
+    function exportStoryTxt(storyId) {
+      const story = state.data.stories.find(s => s.id === storyId);
+      if (!story) return;
+
+      let lines = [];
+      lines.push(`『${story.title}』`);
+      if (story.description) lines.push(story.description);
+      lines.push('====================================\n');
+
+      story.episodes.forEach((ep, index) => {
+        lines.push(`■ ${ep.title || `エピソード ${index + 1}`}`);
+        lines.push('');
+        lines.push(ep.content || '');
+        lines.push('\n------------------------------------\n');
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const safeTitle = story.title.replace(/[\\/:*?"<>|]/g, '_');
+      downloadBlob(blob, `${safeTitle}.txt`);
+      showToast('テキストファイルを保存しました');
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function triggerImportJson() {
+      document.getElementById('import-file-input').click();
+    }
+
+    document.getElementById('import-file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const imported = JSON.parse(event.target.result);
+          if (!imported || !Array.isArray(imported.stories)) {
+            throw new Error('不正なファイル形式です');
+          }
+          state.data = imported;
+          if (!state.data.settings) {
+            state.data.settings = { theme: 'light', font: 'serif', countIncludeSpaces: false };
+          }
+          saveData();
+          applyThemeAndFont();
+          state.view = 'stories';
+          state.activeStoryId = null;
+          state.activeEpisodeId = null;
+          closeModal();
+          render();
+          showToast('バックアップデータを復元しました');
+        } catch (err) {
+          showToast('ファイルの読み込みに失敗しました');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // ==========================================
+    // エスケープ用ヘルパー
+    // ==========================================
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/"/g, '&quot;');
+    }
+
+    // ==========================================
+    // 画面レンダリング関数群
+    // ==========================================
+
+    // 共通ヘッダー
+    function renderHeader() {
+      const isDark = state.data.settings.theme === 'dark';
+      const isSerif = state.data.settings.font === 'serif';
+
+      let leftControl = '';
+      if (state.view === 'stories') {
+        leftControl = `
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-kinari-accent dark:bg-yorugami-accent inline-block"></span>
+            <span class="font-medium tracking-wider text-base">つむぎ帳</span>
+          </div>
+        `;
+      } else if (state.view === 'episodes') {
+        leftControl = `
+          <button onclick="state.view='stories'; state.filterStatus='all'; state.filterTag=null; render();" 
+            class="flex items-center gap-1.5 py-1.5 pr-3 text-sm text-kinari-muted dark:text-yorugami-muted hover:text-kinari-text dark:hover:text-yorugami-text transition-colors font-sans">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 19l-7-7 7-7"/></svg>
+            <span>本棚へ</span>
+          </button>
+        `;
+      } else if (state.view === 'editor') {
+        leftControl = `
+          <button onclick="state.view='episodes'; render();" 
+            class="flex items-center gap-1.5 py-1.5 pr-3 text-sm text-kinari-muted dark:text-yorugami-muted hover:text-kinari-text dark:hover:text-yorugami-text transition-colors font-sans">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 19l-7-7 7-7"/></svg>
+            <span>一覧へ</span>
+          </button>
+        `;
+      }
+
+      return `
+        <header class="sticky top-0 z-30 bg-kinari-bg/90 dark:bg-yorugami-bg/90 backdrop-blur-md border-b border-kinari-border/60 dark:border-yorugami-border/60 px-4 sm:px-6 h-14 flex items-center justify-between">
+          <div>${leftControl}</div>
+
+          <div class="flex items-center gap-1.5 sm:gap-2 font-sans">
+            <!-- フォント切り替え -->
+            <button onclick="toggleFont()" title="書体切り替え（明朝 / ゴシック）"
+              class="px-2.5 py-1.5 rounded-lg text-xs border border-kinari-border dark:border-yorugami-border bg-kinari-surface/60 dark:bg-yorugami-surface/60 hover:border-kinari-accent dark:hover:border-yorugami-accent transition-colors">
+              ${isSerif ? '明朝' : 'ゴシック'}
+            </button>
+
+            <!-- テーマ切り替え（生成り / 夜紙ダーク） -->
+            <button onclick="toggleTheme()" title="テーマ切り替え（生成り / ダーク）"
+              class="p-2 rounded-lg border border-kinari-border dark:border-yorugami-border bg-kinari-surface/60 dark:bg-yorugami-surface/60 hover:border-kinari-accent dark:hover:border-yorugami-accent transition-colors"
+              aria-label="テーマ切り替え">
+              ${isDark ? `
+                <!-- 太陽アイコン（生成りライトへ） -->
+                <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                </svg>
+              ` : `
+                <!-- 月アイコン（夜紙ダークへ） -->
+                <svg class="w-4 h-4 text-kinari-text" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                </svg>
+              `}
+            </button>
+
+            <!-- バックアップボタン -->
+            <button onclick="showBackupModal()" title="保存・バックアップ"
+              class="p-2 rounded-lg border border-kinari-border dark:border-yorugami-border bg-kinari-surface/60 dark:bg-yorugami-surface/60 hover:border-kinari-accent dark:hover:border-yorugami-accent transition-colors"
+              aria-label="バックアップ">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+      `;
+    }
+
+    // 1. 作品（本棚）一覧ビュー
+    function renderStoriesView() {
+      const stories = state.data.stories;
+      const includeSpaces = state.data.settings.countIncludeSpaces;
+
+      const storyCards = stories.map(story => {
+        const totalChars = story.episodes.reduce((sum, ep) => sum + countChars(ep.content, includeSpaces), 0);
+        return `
+          <div onclick="state.activeStoryId='${story.id}'; state.view='episodes'; render();"
+            class="group relative p-5 sm:p-6 rounded-2xl bg-kinari-surface/70 dark:bg-yorugami-surface/70 border border-kinari-border dark:border-yorugami-border hover:border-kinari-accent dark:hover:border-yorugami-accent transition-all cursor-pointer">
+            
+            <div class="flex justify-between items-start gap-3">
+              <h2 class="text-lg sm:text-xl font-medium tracking-wide leading-snug group-hover:text-kinari-accent dark:group-hover:text-yorugami-accent transition-colors">
+                ${escapeHtml(story.title)}
+              </h2>
+              <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                <button onclick="showStoryModal('${story.id}')" title="作品情報を編集"
+                  class="p-2 rounded-lg text-kinari-muted dark:text-yorugami-muted hover:text-kinari-text dark:hover:text-yorugami-text hover:bg-black/5 dark:hover:bg-white/5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button onclick="confirmDeleteStory('${story.id}', event)" title="作品を削除"
+                  class="p-2 rounded-lg text-kinari-muted dark:text-yorugami-muted hover:text-red-500 hover:bg-black/5 dark:hover:bg-white/5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+
+            ${story.description ? `
+              <p class="mt-2 text-xs sm:text-sm text-kinari-muted dark:text-yorugami-muted line-clamp-2 leading-relaxed">
+                ${escapeHtml(story.description)}
+              </p>
+            ` : ''}
+
+            <div class="mt-4 pt-3 border-t border-kinari-border/50 dark:border-yorugami-border/50 flex items-center justify-between text-xs font-sans text-kinari-muted dark:text-yorugami-muted">
+              <div class="flex items-center gap-3">
+                <span>全 ${story.episodes.length} 話</span>
+                <span>•</span>
+                <span>計 ${totalChars.toLocaleString()} 文字</span>
+              </div>
+              <span>${formatDate(story.updatedAt).split(' ')[0]}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <main class="flex-1 px-4 sm:px-6 py-6 sm:py-10">
+          <div class="flex items-center justify-between mb-6">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-medium tracking-wide">作品の本棚</h1>
+              <p class="text-xs font-sans text-kinari-muted dark:text-yorugami-muted mt-1">物語ごとのフォルダを選んで執筆を始めましょう</p>
+            </div>
+            <button onclick="showStoryModal()" 
+              class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-sans font-medium bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg shadow-sm hover:opacity-90 transition-opacity">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              <span>新しい作品</span>
+            </button>
+          </div>
+
+          ${stories.length === 0 ? `
+            <div class="text-center py-20 px-4 rounded-2xl border border-dashed border-kinari-border dark:border-yorugami-border">
+              <p class="text-sm text-kinari-muted dark:text-yorugami-muted mb-4">まだ作品がありません</p>
+              <button onclick="showStoryModal()" class="px-5 py-2.5 rounded-xl text-xs font-sans bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg">
+                最初の作品をつくる
+              </button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 gap-4">
+              ${storyCards}
+            </div>
+          `}
+        </main>
+        ${renderGlobalFooter(null)}
+      `;
+    }
+
+    // 2. エピソード一覧ビュー（Pencake風の静かなリスト＋ステータス・タグ絞り込み）
+    function renderEpisodesView() {
+      const story = getActiveStory();
+      if (!story) {
+        state.view = 'stories';
+        return renderStoriesView();
+      }
+
+      const includeSpaces = state.data.settings.countIncludeSpaces;
+
+      // 作品内の全タグ収集
+      const allTagsSet = new Set();
+      story.episodes.forEach(ep => ep.tags.forEach(t => allTagsSet.add(t)));
+      const allTags = Array.from(allTagsSet);
+
+      // フィルタリング適用
+      const filteredEpisodes = story.episodes.filter(ep => {
+        const matchStatus = state.filterStatus === 'all' || ep.status === state.filterStatus;
+        const matchTag = !state.filterTag || ep.tags.includes(state.filterTag);
+        return matchStatus && matchTag;
+      });
+
+      const episodeRows = filteredEpisodes.map((ep, idx) => {
+        const st = STATUS_CONFIG[ep.status] || STATUS_CONFIG.writing;
+        const charCount = countChars(ep.content, includeSpaces);
+        const previewSnippet = (ep.content || '').replace(/\n+/g, ' ').trim().slice(0, 65);
+
+        return `
+          <div onclick="openEpisode('${ep.id}')"
+            class="group py-4 px-4 sm:px-5 rounded-2xl bg-kinari-surface/50 dark:bg-yorugami-surface/50 hover:bg-kinari-surface dark:hover:bg-yorugami-surface border border-kinari-border/70 dark:border-yorugami-border/70 transition-all cursor-pointer">
+            
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <!-- ステータスバッジとタイトル -->
+                <div class="flex items-center gap-2 flex-wrap mb-1">
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-sans border ${st.badgeLight} ${st.badgeDark}">
+                    <span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>
+                    ${st.label}
+                  </span>
+                  <h3 class="text-base sm:text-lg font-medium truncate group-hover:text-kinari-accent dark:group-hover:text-yorugami-accent transition-colors">
+                    ${escapeHtml(ep.title || '無題のエピソード')}
+                  </h3>
+                </div>
+
+                <!-- 冒頭プレビュー -->
+                <p class="text-xs text-kinari-muted dark:text-yorugami-muted truncate mt-1">
+                  ${previewSnippet ? escapeHtml(previewSnippet) : '<span class="italic opacity-60">本文はまだありません</span>'}
+                </p>
+
+                <!-- タグ一覧とメタ情報 -->
+                <div class="flex items-center justify-between flex-wrap gap-2 mt-3">
+                  <div class="flex items-center gap-1.5 flex-wrap" onclick="event.stopPropagation()">
+                    ${ep.tags.map(tag => `
+                      <button onclick="state.filterTag = (state.filterTag === '${escapeAttr(tag)}' ? null : '${escapeAttr(tag)}'); render();"
+                        class="px-2 py-0.5 rounded-md text-[11px] font-sans transition-colors ${
+                          state.filterTag === tag 
+                            ? 'bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg' 
+                            : 'bg-kinari-bg dark:bg-yorugami-bg text-kinari-muted dark:text-yorugami-muted border border-kinari-border dark:border-yorugami-border hover:border-kinari-accent'
+                        }">
+                        #${escapeHtml(tag)}
+                      </button>
+                    `).join('')}
+                  </div>
+
+                  <div class="text-[11px] font-sans text-kinari-muted dark:text-yorugami-muted ml-auto">
+                    <span>${charCount.toLocaleString()} 文字</span>
+                    <span class="mx-1.5">•</span>
+                    <span>${formatDate(ep.updatedAt).split(' ')[0]}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 並び替え・削除操作 -->
+              <div class="flex flex-col sm:flex-row items-center gap-0.5 shrink-0" onclick="event.stopPropagation()">
+                ${state.filterStatus === 'all' && !state.filterTag ? `
+                  <button onclick="moveEpisode('${ep.id}', -1, event)" ${idx === 0 ? 'disabled' : ''} title="上へ移動"
+                    class="p-1.5 rounded-lg text-kinari-muted dark:text-yorugami-muted hover:text-kinari-text disabled:opacity-25">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/></svg>
+                  </button>
+                  <button onclick="moveEpisode('${ep.id}', 1, event)" ${idx === filteredEpisodes.length - 1 ? 'disabled' : ''} title="下へ移動"
+                    class="p-1.5 rounded-lg text-kinari-muted dark:text-yorugami-muted hover:text-kinari-text disabled:opacity-25">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                  </button>
+                ` : ''}
+                <button onclick="confirmDeleteEpisode('${ep.id}', event)" title="削除"
+                  class="p-1.5 rounded-lg text-kinari-muted dark:text-yorugami-muted hover:text-red-500">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const storyTotalChars = story.episodes.reduce((sum, ep) => sum + countChars(ep.content, includeSpaces), 0);
+
+      return `
+        <main class="flex-1 px-4 sm:px-6 py-6 sm:py-8">
+          <!-- 作品ヘッダー情報 -->
+          <div class="mb-6 pb-5 border-b border-kinari-border dark:border-yorugami-border">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-medium tracking-wide">${escapeHtml(story.title)}</h1>
+                ${story.description ? `<p class="text-xs sm:text-sm text-kinari-muted dark:text-yorugami-muted mt-1.5 leading-relaxed">${escapeHtml(story.description)}</p>` : ''}
+              </div>
+              <button onclick="showStoryModal('${story.id}')" class="p-2 rounded-xl border border-kinari-border dark:border-yorugami-border text-kinari-muted hover:text-kinari-text shrink-0" title="作品設定">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- ステータス絞り込み＆新規エピソードボタン -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 font-sans">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+              ${['all', 'idea', 'writing', 'completed'].map(stKey => {
+                const label = stKey === 'all' ? 'すべて' : STATUS_CONFIG[stKey].label;
+                const active = state.filterStatus === stKey;
+                return `
+                  <button onclick="state.filterStatus='${stKey}'; render();"
+                    class="px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${
+                      active 
+                        ? 'bg-kinari-text text-kinari-bg dark:bg-yorugami-text dark:text-yorugami-bg font-medium' 
+                        : 'bg-kinari-surface dark:bg-yorugami-surface text-kinari-muted dark:text-yorugami-muted hover:text-kinari-text'
+                    }">
+                    ${label}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <button onclick="createNewEpisode()"
+              class="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg shadow-sm hover:opacity-90 transition-opacity shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              <span>新しい話・メモを書く</span>
+            </button>
+          </div>
+
+          <!-- タグ絞り込みバー（タグが存在する場合のみ） -->
+          ${allTags.length > 0 ? `
+            <div class="flex items-center gap-1.5 flex-wrap mb-5 font-sans">
+              <span class="text-[11px] text-kinari-muted dark:text-yorugami-muted mr-1">タグ:</span>
+              ${allTags.map(tag => `
+                <button onclick="state.filterTag = (state.filterTag === '${escapeAttr(tag)}' ? null : '${escapeAttr(tag)}'); render();"
+                  class="px-2.5 py-1 rounded-lg text-[11px] transition-colors ${
+                    state.filterTag === tag
+                      ? 'bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg'
+                      : 'bg-kinari-surface/80 dark:bg-yorugami-surface/80 text-kinari-muted dark:text-yorugami-muted border border-kinari-border dark:border-yorugami-border'
+                  }">
+                  #${escapeHtml(tag)}
+                </button>
+              `).join('')}
+              ${state.filterTag ? `
+                <button onclick="state.filterTag=null; render();" class="text-[11px] text-kinari-accent dark:text-yorugami-accent underline ml-1">解除</button>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <!-- エピソードリスト -->
+          ${filteredEpisodes.length === 0 ? `
+            <div class="text-center py-16 px-4 rounded-2xl border border-dashed border-kinari-border dark:border-yorugami-border">
+              <p class="text-sm text-kinari-muted dark:text-yorugami-muted mb-3">該当するエピソードがありません</p>
+              ${story.episodes.length === 0 ? `
+                <button onclick="createNewEpisode()" class="px-5 py-2.5 rounded-xl text-xs font-sans bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg">
+                  第一話を書き始める
+                </button>
+              ` : `
+                <button onclick="state.filterStatus='all'; state.filterTag=null; render();" class="text-xs font-sans text-kinari-accent dark:text-yorugami-accent underline">
+                  絞り込みをリセット
+                </button>
+              `}
+            </div>
+          ` : `
+            <div class="space-y-3">
+              ${episodeRows}
+            </div>
+          `}
+        </main>
+        ${renderGlobalFooter(storyTotalChars)}
+      `;
+    }
+
+    // 3. 執筆エディタ＆縦書き・横書きプレビュー画面
+    function renderEditorView() {
+      const ep = getActiveEpisode();
+      if (!ep) {
+        state.view = 'episodes';
+        return renderEpisodesView();
+      }
+
+      const includeSpaces = state.data.settings.countIncludeSpaces;
+      const charCount = countChars(ep.content, includeSpaces);
+      const isWrite = state.editorMode === 'write';
+      const isVertical = state.editorMode === 'preview_v';
+      const isHorizontalPreview = state.editorMode === 'preview_h';
+
+      return `
+        <!-- エディタ専用サブツールバー -->
+        <div class="sticky top-14 z-20 bg-kinari-surface/95 dark:bg-yorugami-surface/95 backdrop-blur-md border-b border-kinari-border dark:border-yorugami-border px-3 sm:px-6 py-2 flex items-center justify-between gap-2 font-sans">
+          
+          <!-- モード切り替えタブ（執筆 / 縦書き読書 / 横書きプレビュー） -->
+          <div class="flex items-center bg-kinari-bg dark:bg-yorugami-bg p-1 rounded-xl border border-kinari-border dark:border-yorugami-border">
+            <button onclick="state.editorMode='write'; render();"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isWrite ? 'bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg shadow-sm' : 'text-kinari-muted dark:text-yorugami-muted'}">
+              執筆
+            </button>
+            <button onclick="state.editorMode='preview_v'; render();"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isVertical ? 'bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg shadow-sm' : 'text-kinari-muted dark:text-yorugami-muted'}">
+              縦書き読書
+            </button>
+            <button onclick="state.editorMode='preview_h'; render();"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${isHorizontalPreview ? 'bg-kinari-accent text-white dark:bg-yorugami-accent dark:text-yorugami-bg shadow-sm' : 'text-kinari-muted dark:text-yorugami-muted'}">
+              横プレビュー
+            </button>
+          </div>
+
+          <!-- 執筆補助ボタン（編集モード時のみ表示） -->
+          ${isWrite ? `
+            <div class="flex items-center gap-1.5">
+              <button onclick="insertIndent()" title="行頭字下げ（全角スペース）"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-kinari-bg dark:bg-yorugami-bg border border-kinari-border dark:border-yorugami-border hover:border-kinari-accent">
+                字下げ
+              </button>
+              <button onclick="insertRubySyntax()" title="ルビ（ふりがな）枠を挿入"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-kinari-bg dark:bg-yorugami-bg border border-kinari-border dark:border-yorugami-border hover:border-kinari-accent flex items-center gap-1">
+                <span>ルビ</span>
+                <span class="text-[10px] opacity-70">｜《》</span>
+              </button>
+            </div>
+          ` : `
+            <span class="text-[11px] text-kinari-muted dark:text-yorugami-muted hidden sm:inline">
+              ${isVertical ? '← 右から左へスクロールできます' : 'ルビ反映プレビュー中'}
+            </span>
+          `}
+        </div>
+
+        <!-- メイン執筆・閲覧エリア -->
+        <main class="flex-1 flex flex-col px-4 sm:px-8 py-5 sm:py-8">
+          
+          ${isWrite ? `
+            <!-- ステータス・タグ設定バー -->
+            <div class="mb-5 pb-4 border-b border-kinari-border/60 dark:border-yorugami-border/60 space-y-3 font-sans">
+              <!-- ステータス選択 -->
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] text-kinari-muted dark:text-yorugami-muted mr-1">状態:</span>
+                ${['idea', 'writing', 'completed'].map(stKey => {
+                  const st = STATUS_CONFIG[stKey];
+                  const active = ep.status === stKey;
+                  return `
+                    <button onclick="setEpisodeStatus('${stKey}')"
+                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs border transition-all ${
+                        active 
+                          ? `${st.badgeLight} ${st.badgeDark} font-medium ring-1 ring-current/30` 
+                          : 'border-kinari-border dark:border-yorugami-border text-kinari-muted dark:text-yorugami-muted opacity-70 hover:opacity-100'
+                      }">
+                      <span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>
+                      ${st.label}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- タグ編集 -->
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[11px] text-kinari-muted dark:text-yorugami-muted mr-1">タグ:</span>
+                ${ep.tags.map(tag => `
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs bg-kinari-surface dark:bg-yorugami-surface border border-kinari-border dark:border-yorugami-border">
+                    #${escapeHtml(tag)}
+                    <button onclick="removeTagFromEpisode('${escapeAttr(tag)}')" class="text-kinari-muted hover:text-red-500 ml-0.5">&times;</button>
+                  </span>
+                `).join('')}
+                <form onsubmit="event.preventDefault(); addTagToEpisode();" class="inline-flex items-center">
+                  <input type="text" id="tag-input" placeholder="+ タグ追加" 
+                    class="w-24 sm:w-28 px-2 py-0.5 text-xs bg-transparent border-b border-kinari-border dark:border-yorugami-border focus:border-kinari-accent dark:focus:border-yorugami-accent" />
+                </form>
+              </div>
+            </div>
+
+            <!-- エピソードタイトル入力 -->
+            <input type="text" value="${escapeAttr(ep.title)}" oninput="handleEpisodeTitleChange(this.value)"
+              placeholder="エピソードのタイトル..."
+              class="w-full text-xl sm:text-2xl font-medium bg-transparent border-none mb-5 placeholder:opacity-40" />
+
+            <!-- 本文テキストエリア -->
+            <textarea id="editor-textarea" oninput="handleEpisodeContentChange(this.value)"
+              placeholder="ここに物語を綴りましょう…&#10;&#10;ヒント：｜漢字《かんじ》 と書くとプレビュー時にふりがなが振られます。"
+              class="w-full flex-1 min-h-[52vh] bg-transparent border-none resize-none text-base sm:text-[17px] leading-[2.05] tracking-wider placeholder:opacity-35">${escapeHtml(ep.content)}</textarea>
+          ` : ''}
+
+          ${isVertical ? `
+            <!-- 縦書き読書モード -->
+            <div class="flex-1 flex items-center justify-center">
+              <div id="vertical-reader" class="vertical-writing rounded-2xl bg-kinari-surface/40 dark:bg-yorugami-surface/40 border border-kinari-border/60 dark:border-yorugami-border/60 text-base sm:text-lg">
+                <h2 class="text-xl sm:text-2xl font-medium ml-8 mb-4">${escapeHtml(ep.title || '無題')}</h2>
+                <div class="whitespace-normal">${formatRubyText(ep.content) || '<span class="opacity-40">本文がありません</span>'}</div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${isHorizontalPreview ? `
+            <!-- 横書きプレビューモード（ルビ反映） -->
+            <div class="max-w-2xl mx-auto w-full py-4">
+              <h2 class="text-xl sm:text-2xl font-medium mb-8 pb-4 border-b border-kinari-border/60 dark:border-yorugami-border/60">
+                ${escapeHtml(ep.title || '無題')}
+              </h2>
+              <div class="horizontal-writing text-base sm:text-[17px]">
+                ${formatRubyText(ep.content) || '<span class="opacity-40">本文がありません</span>'}
+              </div>
+            </div>
+          ` : ''}
+        </main>
+
+        ${renderGlobalFooter(charCount)}
+      `;
+    }
+
+    // 共通フッター（文字数カウント切り替えボタン付き）
+    function renderGlobalFooter(charCount) {
+      const includeSpaces = state.data.settings.countIncludeSpaces;
+      return `
+        <footer class="sticky bottom-0 z-20 bg-kinari-bg/90 dark:bg-yorugami-bg/90 backdrop-blur-md border-t border-kinari-border/60 dark:border-yorugami-border/60 px-4 sm:px-6 h-11 flex items-center justify-between text-xs font-sans text-kinari-muted dark:text-yorugami-muted">
+          <div class="flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500/70"></span>
+            <span class="text-[11px]">自動保存済み</span>
+          </div>
+
+          ${charCount !== null ? `
+            <button onclick="toggleCountMode()" title="タップで「空白・改行を含む / 除く」を切り替え"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-kinari-surface dark:hover:bg-yorugami-surface text-kinari-text dark:text-yorugami-text transition-colors">
+              <span id="footer-char-count" class="font-medium">${charCount.toLocaleString()} 文字（${includeSpaces ? '空白・改行含む' : '空白・改行除く'}）</span>
+              <svg class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+              </svg>
+            </button>
+          ` : `
+            <button onclick="toggleCountMode()" class="text-[11px] hover:underline">
+              カウント基準: ${includeSpaces ? '空白・改行含む' : '空白・改行除く'}
+            </button>
+          `}
+        </footer>
+      `;
+    }
+
+    // メイン描画エントリーポイント
+    function render() {
+      const app = document.getElementById('app');
+      let bodyHtml = '';
+
+      if (state.view === 'stories') {
+        bodyHtml = renderStoriesView();
+      } else if (state.view === 'episodes') {
+        bodyHtml = renderEpisodesView();
+      } else if (state.view === 'editor') {
+        bodyHtml = renderEditorView();
+      }
+
+      app.innerHTML = renderHeader() + bodyHtml;
+
+      // 縦書きモード時は右端（文章の始まり）にスクロール位置を合わせる
+      if (state.view === 'editor' && state.editorMode === 'preview_v') {
+        const reader = document.getElementById('vertical-reader');
+        if (reader) {
+          reader.scrollLeft = reader.scrollWidth;
+        }
+      }
+    }
+
+    // 初期化実行
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      render();
+    });
+  </script>
+</body>
+</html>
